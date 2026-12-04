@@ -212,12 +212,10 @@ public class MeteorEvent {
 
             if (hasStone) {
                 level.setBlockAndUpdate(c.above(), Blocks.DIAMOND_BLOCK.defaultBlockState());
-                level.setBlockAndUpdate(c.above(2), Blocks.FIRE.defaultBlockState());
                 ItemEntity item = new ItemEntity(level, gx + 0.5, gy + 2.6, gz + 0.5, new ItemStack(stone));
                 item.setDeltaMovement(Vec3.ZERO);
                 item.setGlowingTag(true);
                 item.setUnlimitedLifetime();
-                item.setInvulnerable(true);
                 level.addFreshEntity(item);
             } else {
                 level.setBlockAndUpdate(c.above(), Blocks.FIRE.defaultBlockState());

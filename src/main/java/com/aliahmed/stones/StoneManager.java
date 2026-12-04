@@ -7,8 +7,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.ServerScoreboard;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.scores.PlayerTeam;
@@ -55,7 +55,9 @@ public class StoneManager {
                 PlayerTeam team = sb.getPlayerTeam(teamName);
                 if (team == null) {
                     team = sb.addPlayerTeam(teamName);
-                    team.setColor(first.color);
+                    server.getCommands().performPrefixedCommand(
+                            server.createCommandSourceStack().withSuppressedOutput(),
+                            "team modify " + teamName + " color " + first.color.getName());
                 }
                 if (curTeam != team) sb.addPlayerToTeam(p.getScoreboardName(), team);
 
@@ -70,7 +72,7 @@ public class StoneManager {
 
         // dropped stones on the ground emit particles in their colour
         for (ServerLevel w : server.getAllLevels()) {
-            for (ItemEntity item : w.getEntities(EntityType.ITEM, e -> e.getItem().getItem() instanceof StoneItem && e.onGround())) {
+            for (ItemEntity item : w.getEntities(EntityTypeTest.forClass(ItemEntity.class), e -> e.getItem().getItem() instanceof StoneItem && e.onGround())) {
                 StoneItem s = (StoneItem) item.getItem().getItem();
                 w.sendParticles(s.dust(1.4f), item.getX(), item.getY() + 0.4, item.getZ(), 6, 0.25, 0.3, 0.25, 0.0);
             }
