@@ -1,0 +1,57 @@
+package com.aliahmed.stones;
+
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Rarity;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class ModItems {
+    public static final List<StoneItem> ALL = new ArrayList<>();
+
+    public static final StoneItem RED = make("red_stone", "Red Stone", MobEffects.REGENERATION, 1, ChatFormatting.RED, 0xFF1A1A);
+    public static final StoneItem YELLOW = make("yellow_stone", "Yellow Stone", MobEffects.STRENGTH, 1, ChatFormatting.YELLOW, 0xFFD900);
+    public static final StoneItem GREEN = make("green_stone", "Green Stone", MobEffects.SATURATION, 0, ChatFormatting.GREEN, 0x1AFF33);
+    public static final StoneItem BLACK = make("black_stone", "Black Stone", MobEffects.RESISTANCE, 1, ChatFormatting.BLACK, 0x8C1AD9);
+    public static final StoneItem BLUE = make("blue_stone", "Blue Stone", MobEffects.SPEED, 1, ChatFormatting.BLUE, 0x3380FF);
+    public static final StoneItem TRANSPARENT = make("transparent_stone", "Transparent Stone", MobEffects.INVISIBILITY, 0, ChatFormatting.WHITE, 0xD9D9FF);
+
+    private static StoneItem make(String id, String name, Holder<MobEffect> effect, int amp, ChatFormatting color, int rgb) {
+        ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(StonesMod.MOD_ID, id));
+        Item.Properties props = new Item.Properties()
+                .setId(key)
+                .stacksTo(1)
+                .rarity(Rarity.EPIC)
+                .component(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true)
+                .component(DataComponents.ITEM_NAME, Component.literal(name).withStyle(color));
+        StoneItem item = new StoneItem(props, id, name, effect, amp, color, rgb);
+        Registry.register(BuiltInRegistries.ITEM, key, item);
+        ALL.add(item);
+        return item;
+    }
+
+    public static void init() {
+        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.INGREDIENTS).register(entries -> ALL.forEach(entries::accept));
+    }
+
+    public static StoneItem find(String input) {
+        String k = input.toLowerCase().replace("stone", "").replace("_", "").replace("-", "").trim();
+        for (StoneItem s : ALL) {
+            if (s.id.replace("_stone", "").equals(k)) return s;
+        }
+        return null;
+    }
+}
