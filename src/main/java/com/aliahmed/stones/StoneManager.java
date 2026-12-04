@@ -57,7 +57,7 @@ public class StoneManager {
                     team = sb.addPlayerTeam(teamName);
                     server.getCommands().performPrefixedCommand(
                             server.createCommandSourceStack().withSuppressedOutput(),
-                            "team modify " + teamName + " color " + first.color.getName());
+                            "team modify " + teamName + " color " + first.color.name().toLowerCase()
                 }
                 if (curTeam != team) sb.addPlayerToTeam(p.getScoreboardName(), team);
 
