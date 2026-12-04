@@ -185,6 +185,11 @@ public class MeteorEvent {
                         pos.x + (rnd.nextDouble() - 0.5) * 1.5, pos.y + (rnd.nextDouble() - 0.5) * 1.5,
                         pos.z + (rnd.nextDouble() - 0.5) * 1.5, 1, 0, 0, 0, 0.0);
             }
+            // The special meteor carries the same colored stone dust as a stone item on the ground.
+            if (hasStone) {
+                level.sendParticles(stone.dust(1.8f), pos.x, pos.y, pos.z, 24, 1.1, 1.1, 1.1, 0.02);
+                level.sendParticles(ParticleTypes.END_ROD, pos.x, pos.y, pos.z, 5, 0.45, 0.45, 0.45, 0.01);
+            }
 
             if (age >= TRAVEL) {
                 land();
@@ -212,6 +217,9 @@ public class MeteorEvent {
 
             if (hasStone) {
                 level.setBlockAndUpdate(c.above(), Blocks.DIAMOND_BLOCK.defaultBlockState());
+                // Colored impact ring and burst matching the stone's ground particle effect.
+                level.sendParticles(stone.dust(2.4f), gx + 0.5, gy + 1.3, gz + 0.5, 80, 2.2, 0.7, 2.2, 0.08);
+                level.sendParticles(ParticleTypes.FLASH, gx + 0.5, gy + 1.0, gz + 0.5, 1, 0, 0, 0, 0);
                 ItemEntity item = new ItemEntity(level, gx + 0.5, gy + 2.6, gz + 0.5, new ItemStack(stone));
                 item.setDeltaMovement(Vec3.ZERO);
                 item.setGlowingTag(true);
