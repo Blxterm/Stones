@@ -25,7 +25,7 @@ public class StoneDropCommand {
                                         .then(Commands.argument("stoneWave", StringArgumentType.word())
                                                 .suggests((ctx, b) -> SharedSuggestionProvider.suggest(
                                                         List.of("1", "2", "3", "4", "5", "6",
-                                                                "rand3om", "random3om", "rand1on", "rand1oom"), b))
+                                                                "random1-3", "random3-6"), b))
                                                 .executes(ctx -> {
                                                     CommandSourceStack src = ctx.getSource();
                                                     ServerPlayer p = src.getPlayer();
@@ -44,8 +44,8 @@ public class StoneDropCommand {
                                                     int stoneWave = MeteorEvent.chooseStoneWave(waveText, new java.util.Random(), waves);
                                                     if (stoneWave < 1) {
                                                         src.sendFailure(Component.literal(
-                                                                "موجة الحجر يجب أن تكون من 1 إلى " + waves
-                                                                        + " أو rand3om أو rand1on."));
+                                                                "موجة الحجر لازم تكون من 1 إلى " + waves
+                                                                        + " أو random1-3 أو random3-6."));
                                                         return 0;
                                                     }
                                                     if (!MeteorEvent.start(src.getServer(), stone, meteors, waves, stoneWave)) {
@@ -54,7 +54,7 @@ public class StoneDropCommand {
                                                     }
                                                     src.sendSuccess(() -> Component.literal(
                                                             "بدأت " + waves + " موجات، " + meteors
-                                                                    + " نيزك لكل لاعب، والحجر في الموجة " + stoneWave + "."), true);
+                                                                    + " نيزك لكل لاعب."), false);
                                                     return 1;
                                                 }))))));
 
@@ -76,7 +76,7 @@ public class StoneDropCommand {
                                         return 0;
                                     }
                                     src.sendSuccess(() -> Component.literal(
-                                            "بدأت زخة وهمية: " + waves + " موجات، " + meteors + " نيزك لكل لاعب."), true);
+                                            "بدأت " + waves + " موجات، " + meteors + " نيزك لكل لاعب."), false);
                                     return 1;
                                 }))));
     }

@@ -35,7 +35,6 @@ public class ModItems {
                 .stacksTo(1)
                 .fireResistant()
                 .rarity(Rarity.EPIC)
-                .component(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true)
                 .component(DataComponents.ITEM_NAME, Component.literal(name).withStyle(color));
         StoneItem item = new StoneItem(props, id, name, effect, amp, color, rgb);
         Registry.register(BuiltInRegistries.ITEM, key, item);

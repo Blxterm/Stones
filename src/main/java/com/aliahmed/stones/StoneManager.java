@@ -1,8 +1,6 @@
 package com.aliahmed.stones;
 
-import net.minecraft.core.particles.ColorParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,13 +21,20 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class StoneManager {
     private static final Identifier BLUE_REACH_ID = Identifier.fromNamespaceAndPath(StonesMod.MOD_ID, "blue_reach");
     private static final AttributeModifier BLUE_REACH = new AttributeModifier(BLUE_REACH_ID, 3.0, AttributeModifier.Operation.ADD_VALUE);
     private static final DustParticleOptions RED_MARKER = new DustParticleOptions(0xFF0000, 1.6f);
 
+    // colours cycled by The Master Of stones (the six stones + master pink)
+    private static final int[] RAINBOW = {0xFF2020, 0xFFD900, 0x20FF40, 0x3380FF, 0x8C1AD9, 0xB020FF, 0xFF36D7};
+    private static final Set<UUID> NAME_ON = new HashSet<>();
+
     public static void tick(MinecraftServer server) {
+        masterNames(server);
         if (server.getTickCount() % 5 != 0) return;
         ServerScoreboard sb = server.getScoreboard();
 
@@ -83,20 +88,20 @@ public class StoneManager {
 
             Team curTeam = p.getTeam();
             if (active != null) {
-                String teamName = "stone_" + active.id;
-                PlayerTeam team = sb.getPlayerTeam(teamName);
-                if (team == null) {
-                    team = sb.addPlayerTeam(teamName);
-                    server.getCommands().performPrefixedCommand(
-                            server.createCommandSourceStack().withSuppressedOutput(),
-                            "team modify " + teamName + " color " + active.color.name().toLowerCase());
-                }
+                PlayerTeam team = teamFor(server, active);
                 if (curTeam != team) sb.addPlayerToTeam(p.getScoreboardName(), team);
                 p.setGlowingTag(true); // vanilla outline is visible through blocks and uses the team colour
 
                 if (p.level() instanceof ServerLevel w) {
-                    w.sendParticles(active.dust(1.25f), p.getX(), p.getY() + 1.0, p.getZ(), 8, 0.35, 0.7, 0.35, 0.01);
-                    w.sendParticles(ParticleTypes.END_ROD, p.getX(), p.getY() + 1.0, p.getZ(), 2, 0.2, 0.45, 0.2, 0.01);
+                    // held: much fewer particles than on the ground
+                    if (active == ModItems.MASTER) {
+                        for (int i = 0; i < 3; i++) {
+                            int c = RAINBOW[ThreadLocalRandom.current().nextInt(RAINBOW.length)];
+                            w.sendParticles(new DustParticleOptions(c, 0.8f), p.getX(), p.getY() + 1.0, p.getZ(), 1, 0.35, 0.7, 0.35, 0.0);
+                        }
+                    } else {
+                        w.sendParticles(active.dust(0.8f), p.getX(), p.getY() + 1.0, p.getZ(), 3, 0.35, 0.7, 0.35, 0.0);
+                    }
                     w.sendParticles(RED_MARKER, p.getX(), p.getY() + p.getBbHeight() + 0.7, p.getZ(), 2, 0.05, 0.1, 0.05, 0.0);
                 }
             } else {
@@ -109,16 +114,113 @@ public class StoneManager {
 
         for (ServerLevel w : server.getAllLevels()) {
             for (ItemEntity item : w.getEntities(EntityTypeTest.forClass(ItemEntity.class), e -> e.getItem().getItem() instanceof StoneItem && e.onGround())) {
-                StoneItem s = (StoneItem) item.getItem().getItem();
-                ColorParticleOption glow = ColorParticleOption.create(ParticleTypes.ENTITY_EFFECT, 0xFF000000 | s.rgb);
-                double x = item.getX(), y = item.getY(), z = item.getZ();
-                // rising cloud of pixel particles in the stone's colour (like the totem burst), column from the floor up
-                w.sendParticles(glow, x, y + 0.15, z, 10, 0.30, 0.10, 0.30, 0.0);
-                w.sendParticles(glow, x, y + 0.55, z, 10, 0.25, 0.25, 0.25, 0.0);
-                w.sendParticles(glow, x, y + 1.00, z, 6, 0.18, 0.30, 0.18, 0.0);
-                w.sendParticles(s.dust(1.2f), x, y + 0.60, z, 4, 0.20, 0.40, 0.20, 0.0);
+                StoneItem st = (StoneItem) item.getItem().getItem();
+                PlayerTeam t = teamFor(server, st);
+                if (item.getTeam() != t) sb.addPlayerToTeam(item.getStringUUID(), t); // outline in the stone's colour
+                item.setGlowingTag(true);
+                groundFx(w, item, st);
             }
         }
+    }
+
+    /** Square colour dots rising around the stone + a thin coloured box around its hitbox. */
+    private static void groundFx(ServerLevel w, ItemEntity item, StoneItem st) {
+        boolean master = st == ModItems.MASTER;
+        double x = item.getX(), y = item.getY(), z = item.getZ();
+
+        // dots climb from the floor to ~1.2 blocks, then restart
+        double h = 0.1 + ((w.getGameTime() / 5) % 6) * 0.2;
+        if (master) {
+            for (int c : RAINBOW) w.sendParticles(new DustParticleOptions(c, 0.9f), x, y + h, z, 2, 0.28, 0.12, 0.28, 0.0);
+        } else {
+            w.sendParticles(st.dust(0.8f), x, y + h, z, 7, 0.28, 0.12, 0.28, 0.0);
+            w.sendParticles(st.dust(1.1f), x, y + h + 0.15, z, 4, 0.22, 0.10, 0.22, 0.0);
+            w.sendParticles(st.dust(0.6f), x, y + 0.1, z, 4, 0.25, 0.03, 0.25, 0.0);
+        }
+
+        // hitbox field: 8 corners + 12 edge midpoints. Master: every point a different colour.
+        double r = 0.3, y0 = y - 0.02, y1 = y + 0.58;
+        int idx = 0;
+        for (int cx = -1; cx <= 1; cx += 2) for (int cy = 0; cy <= 1; cy++) for (int cz = -1; cz <= 1; cz += 2) {
+            field(w, st, master, idx++, x + cx * r, cy == 0 ? y0 : y1, z + cz * r);
+        }
+        for (int a = -1; a <= 1; a += 2) for (int b = 0; b <= 1; b++) {
+            double yy = b == 0 ? y0 : y1;
+            field(w, st, master, idx++, x + a * r, yy, z);
+            field(w, st, master, idx++, x, yy, z + a * r);
+            field(w, st, master, idx++, x + a * r, (y0 + y1) / 2, z + (b == 0 ? r : -r));
+        }
+    }
+
+    private static void field(ServerLevel w, StoneItem st, boolean master, int idx, double px, double py, double pz) {
+        int c = master ? RAINBOW[idx % RAINBOW.length] : st.rgb;
+        w.sendParticles(new DustParticleOptions(c, 0.9f), px, py, pz, 1, 0, 0, 0, 0.0);
+    }
+
+    private static PlayerTeam teamFor(MinecraftServer server, StoneItem st) {
+        ServerScoreboard sb = server.getScoreboard();
+        String teamName = "stone_" + st.id;
+        PlayerTeam team = sb.getPlayerTeam(teamName);
+        if (team == null) {
+            team = sb.addPlayerTeam(teamName);
+            run(server, "team modify " + teamName + " color " + st.color.name().toLowerCase());
+        }
+        return team;
+    }
+
+    private static void run(MinecraftServer server, String cmd) {
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), cmd);
+    }
+
+    // ---- The Master Of stones: name above the head with every letter in a different colour ----
+    private static String tagOf(UUID id) { return "stones_name_" + id; }
+
+    private static String coloredName(String name) {
+        StringBuilder sb = new StringBuilder("{text:\"\",extra:[");
+        for (int i = 0; i < name.length(); i++) {
+            char ch = name.charAt(i);
+            if (i > 0) sb.append(',');
+            sb.append("{text:\"").append(ch == '"' || ch == '\\' ? "\\" : "").append(ch)
+              .append("\",color:\"#").append(String.format("%06X", RAINBOW[i % RAINBOW.length])).append("\"}");
+        }
+        return sb.append("]}").toString();
+    }
+
+    private static void killName(MinecraftServer server, UUID id) {
+        for (ServerLevel w : server.getAllLevels()) {
+            server.getCommands().performPrefixedCommand(
+                    server.createCommandSourceStack().withSuppressedOutput().withLevel(w),
+                    "kill @e[type=minecraft:text_display,tag=" + tagOf(id) + "]");
+        }
+    }
+
+    private static void masterNames(MinecraftServer server) {
+        Set<UUID> online = new HashSet<>();
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            UUID id = p.getUUID();
+            online.add(id);
+            boolean want = activeStone(p) == ModItems.MASTER;
+            boolean on = NAME_ON.contains(id);
+            String name = p.getScoreboardName(), tag = tagOf(id);
+            if (want) {
+                if (!on) {
+                    run(server, "team modify stone_" + ModItems.MASTER.id + " nametagVisibility never"); // hide the plain name
+                    NAME_ON.add(id);
+                }
+                run(server, "execute as " + name + " at @s unless entity @e[type=minecraft:text_display,tag=" + tag
+                        + "] run summon minecraft:text_display ~ ~2.35 ~ {Tags:[\"" + tag + "\"],text:" + coloredName(name)
+                        + ",billboard:\"center\",see_through:1b,background:0,shadow:1b,teleport_duration:2}");
+                run(server, "execute as " + name + " at @s as @e[type=minecraft:text_display,tag=" + tag + "] run tp @s ~ ~2.35 ~");
+            } else if (on) {
+                killName(server, id);
+                NAME_ON.remove(id);
+            }
+        }
+        NAME_ON.removeIf(id -> {
+            if (online.contains(id)) return false;
+            killName(server, id);
+            return true;
+        });
     }
 
     private static StoneItem activeStone(ServerPlayer p) {

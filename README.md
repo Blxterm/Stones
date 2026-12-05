@@ -12,6 +12,6 @@ Black Stone gives Resistance I, Red Stone gives Regeneration I, and Yellow Stone
 
 The Master Of stones is crafted from one of each of the six stones in any order and grants all stone effects.
 
-All stones are fire-resistant, emit colored particles when dropped, and make the selected holder glow through blocks.
+Stones show square colour dots rising from the ground, a coloured box around the hitbox and a coloured outline; held stones give fewer dots and no enchant shimmer. The Master Of stones uses a different colour per corner and shows the holder name with each letter in a different colour.
 
-Command: `/stone-drop red|yellow|green|black|blue|purple` (op + name Aliahmedme88 only).
+Command: `/stone-drop <stone> <meteors> <waves> <stoneWave>` where stoneWave is 1-6 (exact wave) or random1-3 / random3-6. `/fake-drop <waves> <meteors>` runs the same show with no stone. Op + name Aliahmedme88 only.

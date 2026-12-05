@@ -71,17 +71,18 @@ public class MeteorEvent {
         return true;
     }
 
+    /** Returns the wave the stone falls in, or -1 if the value is invalid. */
     public static int chooseStoneWave(String value, Random random, int waves) {
         String v = value.toLowerCase();
-        if (v.equals("rand3om") || v.equals("random3om") || v.equals("random3")) {
-            return randomBetween(Math.max(1, Math.min(3, waves)), waves, random);
-        }
-        if (v.equals("rand1on") || v.equals("rand1oom") || v.equals("random1") || v.equals("random1oom")) {
+        if (v.equals("random1-3")) {
             return randomBetween(1, Math.min(3, waves), random);
+        }
+        if (v.equals("random3-6")) {
+            return randomBetween(Math.min(3, waves), Math.min(6, waves), random);
         }
         try {
             int n = Integer.parseInt(v);
-            return Math.max(1, Math.min(waves, n));
+            return (n >= 1 && n <= waves) ? n : -1;   // exactly the wave you typed, never silently changed
         } catch (NumberFormatException ignored) {
             return -1;
         }
@@ -111,9 +112,7 @@ public class MeteorEvent {
 
     private void begin() {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) sendSky(p, true);
-        String message = fake
-                ? "☄ بدأت زخة نيازك وهمية: " + waves + " موجات، " + meteorsPerPlayer + " نيزك لكل لاعب."
-                : "☄ بدأت زخة النيازك: " + waves + " موجات، " + meteorsPerPlayer + " نيزك لكل لاعب.";
+        String message = "☄ بدأت زخة النيازك: " + waves + " موجات، " + meteorsPerPlayer + " نيزك لكل لاعب.";
         server.getPlayerList().broadcastSystemMessage(Component.literal(message), false);
     }
 
@@ -143,7 +142,7 @@ public class MeteorEvent {
         meteors.clear();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) sendSky(p, false);
         server.getPlayerList().broadcastSystemMessage(
-                Component.literal(fake ? "☄ انتهت الزخة الوهمية." : "☄ انتهت زخة النيازك."), false);
+                Component.literal("☄ انتهت زخة النيازك."), false);
     }
 
     private void spawnWave(int waveNumber) {
@@ -157,6 +156,7 @@ public class MeteorEvent {
         for (ServerPlayer p : players) {
             for (int i = 0; i < meteorsPerPlayer; i++) {
                 BlockPos target = pickTarget(p);
+                if (target == null && stoneNow && !stoneAssigned) target = pickNear(p);
                 if (target == null) continue;
                 boolean hasStone = stoneNow && !stoneAssigned;
                 meteors.add(new Meteor(target, hasStone));
@@ -170,6 +170,12 @@ public class MeteorEvent {
                 }
             }
         }
+    }
+
+    private BlockPos pickNear(ServerPlayer p) {
+        int x = p.getBlockX() + 8, z = p.getBlockZ();
+        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        return new BlockPos(x, y, z);
     }
 
     private BlockPos pickTarget(ServerPlayer p) {
