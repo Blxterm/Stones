@@ -5,3 +5,7 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+
+// -Pmc=<minecraft version> chooses the target. 26.x = unobfuscated Loom, older = remapping Loom.
+def mcVersion = providers.gradleProperty('mc').getOrElse('26.3')
+rootProject.buildFileName = mcVersion.startsWith('26') ? 'build.gradle' : 'build-legacy.gradle'

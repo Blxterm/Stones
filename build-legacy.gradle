@@ -1,0 +1,40 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap' version '1.19-SNAPSHOT'
+}
+def mc = project.property('mc')
+version = "${project.mod_version}+mc${mc}"
+group = project.maven_group
+base { archivesName = project.archives_base_name }
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        "stones" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+// 1.21.3 - 1.21.10 use ResourceLocation; 1.21.11 and newer use Identifier
+def modernApi = (mc == '1.21.11')
+sourceSets.main.java.srcDir modernApi ? 'src/compat-modern/java' : 'src/compat-legacy/java'
+
+dependencies {
+    minecraft "com.mojang:minecraft:${mc}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fapi}"
+}
+
+processResources {
+    def props = [version: project.version, minecraft_dep: mc, java_dep: ">=21"]
+    inputs.properties props
+    filesMatching("fabric.mod.json") { expand props }
+}
+tasks.withType(JavaCompile).configureEach { it.options.release = 21 }
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}

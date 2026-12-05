@@ -4,6 +4,8 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -18,6 +20,11 @@ public class StonesMod implements ModInitializer {
     public void onInitialize() {
         PayloadTypeRegistry.clientboundPlay().register(SkyPayload.TYPE, SkyPayload.CODEC);
         ModItems.init();
+
+        // all stones (and the Master Of stones) are available in the Creative inventory
+        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(entries -> {
+            for (StoneItem stone : ModItems.ALL) entries.accept(stone);
+        });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) ->
                 StoneDropCommand.register(dispatcher));
@@ -45,7 +52,7 @@ public class StonesMod implements ModInitializer {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             if (!ServerPlayNetworking.canSend(handler.player, SkyPayload.TYPE)) {
                 handler.disconnect(Component.literal(
-                        "لازم تنزل مود Stones عشان تدخل السيرفر. اطلب الملف من صاحب السيرفر وحطه في مجلد mods (Fabric 26.3 + Fabric API)."));
+                        "لازم تنزل مود Stones عشان تدخل السيرفر. اطلب الملف من صاحب السيرفر وحطه في مجلد mods (Fabric + Fabric API لنفس إصدار ماينكرافت)."));
                 return;
             }
             MeteorEvent.syncJoin(handler.player);

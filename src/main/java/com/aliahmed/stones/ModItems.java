@@ -7,7 +7,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffects;
@@ -29,7 +28,7 @@ public class ModItems {
     public static final StoneItem MASTER = make("master_stone", "The Master Of stones", MobEffects.REGENERATION, 0, ChatFormatting.LIGHT_PURPLE, 0xFF36D7);
 
     private static StoneItem make(String id, String name, Holder<MobEffect> effect, int amp, ChatFormatting color, int rgb) {
-        ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath(StonesMod.MOD_ID, id));
+        ResourceKey<Item> key = Compat.itemKey(id);
         Item.Properties props = new Item.Properties()
                 .setId(key)
                 .stacksTo(1)

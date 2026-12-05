@@ -5,7 +5,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.ServerScoreboard;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -22,28 +21,37 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class StoneManager {
-    private static final Identifier BLUE_REACH_ID = Identifier.fromNamespaceAndPath(StonesMod.MOD_ID, "blue_reach");
-    private static final AttributeModifier BLUE_REACH = new AttributeModifier(BLUE_REACH_ID, 3.0, AttributeModifier.Operation.ADD_VALUE);
+    private static final AttributeModifier BLUE_REACH = Compat.reachModifier(3.0);
     private static final DustParticleOptions RED_MARKER = new DustParticleOptions(0xFF0000, 1.6f);
 
-    // colours cycled by The Master Of stones (the six stones + master pink)
+    // mixed colours for the Master's rising dots
     private static final int[] RAINBOW = {0xFF2020, 0xFFD900, 0x20FF40, 0x3380FF, 0x000000, 0xB020FF, 0xFF36D7};
-    private static final int[] NAME_COLORS = {0xFF2020, 0xFFD900, 0x20FF40, 0x3380FF, 0x777777, 0xB020FF, 0xFF36D7};
-    private static final Set<UUID> NAME_ON = new HashSet<>();
+    // The Master Of stones: ONE colour at a time, changing every second (team/name colour + ground hitbox)
+    private static final String[] MASTER_TEAM_COLORS = {"red", "yellow", "green", "black", "blue", "light_purple"};
+    private static final int[] MASTER_RGB = {0xFF2020, 0xFFD900, 0x20FF40, 0x000000, 0x3380FF, 0xB020FF};
+    private static int masterIdx = -1;
+
+    /** Only stones in the main inventory (slots 9-35) count: hands and hotbar do nothing. */
+    private static final int INV_FIRST = 9, INV_END = 36;
 
     public static void tick(MinecraftServer server) {
-        masterNames(server);
         if (server.getTickCount() % 5 != 0) return;
         ServerScoreboard sb = server.getScoreboard();
+
+        int mIdx = (int) ((server.getTickCount() / 20) % MASTER_RGB.length);
+        if (mIdx != masterIdx) {
+            teamFor(server, ModItems.MASTER);
+            masterIdx = mIdx;
+            run(server, "team modify stone_" + ModItems.MASTER.id + " color " + MASTER_TEAM_COLORS[mIdx]);
+        }
 
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             Set<StoneItem> held = new HashSet<>();
             Inventory inv = p.getInventory();
-            for (int i = 0; i < inv.getContainerSize(); i++) {
+            for (int i = INV_FIRST; i < INV_END; i++) {
                 ItemStack st = inv.getItem(i);
                 if (st.getItem() instanceof StoneItem s) held.add(s);
             }
@@ -84,7 +92,7 @@ public class StoneManager {
                 if (held.contains(ModItems.BLUE) || held.contains(ModItems.MASTER)) {
                     reach.addOrUpdateTransientModifier(BLUE_REACH);
                 } else {
-                    reach.removeModifier(BLUE_REACH_ID);
+                    Compat.removeReach(reach);
                 }
             }
 
@@ -95,7 +103,7 @@ public class StoneManager {
                 p.setGlowingTag(true); // vanilla outline is visible through blocks and uses the team colour
 
                 if (p.level() instanceof ServerLevel w) {
-                    // carried/held: much fewer particles than on the ground
+                    // in the inventory: much fewer particles than on the ground
                     if (active == ModItems.MASTER) {
                         for (int i = 0; i < 3; i++) {
                             int c = RAINBOW[ThreadLocalRandom.current().nextInt(RAINBOW.length)];
@@ -140,22 +148,21 @@ public class StoneManager {
             w.sendParticles(st.dust(0.6f), x, y + 0.1, z, 4, 0.25, 0.03, 0.25, 0.0);
         }
 
-        // hitbox field: 8 corners + 12 edge midpoints. Master: every point a different colour.
+        // hitbox field: 8 corners + 12 edge midpoints. Master: the whole box changes colour every second.
         double r = 0.3, y0 = y - 0.02, y1 = y + 0.58;
-        int idx = 0;
         for (int cx = -1; cx <= 1; cx += 2) for (int cy = 0; cy <= 1; cy++) for (int cz = -1; cz <= 1; cz += 2) {
-            field(w, st, master, idx++, x + cx * r, cy == 0 ? y0 : y1, z + cz * r);
+            field(w, st, master, x + cx * r, cy == 0 ? y0 : y1, z + cz * r);
         }
         for (int a = -1; a <= 1; a += 2) for (int b = 0; b <= 1; b++) {
             double yy = b == 0 ? y0 : y1;
-            field(w, st, master, idx++, x + a * r, yy, z);
-            field(w, st, master, idx++, x, yy, z + a * r);
-            field(w, st, master, idx++, x + a * r, (y0 + y1) / 2, z + (b == 0 ? r : -r));
+            field(w, st, master, x + a * r, yy, z);
+            field(w, st, master, x, yy, z + a * r);
+            field(w, st, master, x + a * r, (y0 + y1) / 2, z + (b == 0 ? r : -r));
         }
     }
 
-    private static void field(ServerLevel w, StoneItem st, boolean master, int idx, double px, double py, double pz) {
-        int c = master ? RAINBOW[idx % RAINBOW.length] : st.rgb;
+    private static void field(ServerLevel w, StoneItem st, boolean master, double px, double py, double pz) {
+        int c = master ? MASTER_RGB[(int) ((w.getGameTime() / 20) % MASTER_RGB.length)] : st.rgb;
         w.sendParticles(new DustParticleOptions(c, 0.9f), px, py, pz, 1, 0, 0, 0, 0.0);
     }
 
@@ -167,6 +174,7 @@ public class StoneManager {
         if (syncedFor != server) {
             syncedFor = server;
             COLOR_SYNCED.clear();
+            masterIdx = -1;
         }
         ServerScoreboard sb = server.getScoreboard();
         String teamName = "stone_" + st.id;
@@ -174,6 +182,7 @@ public class StoneManager {
         if (team == null) team = sb.addPlayerTeam(teamName);
         if (COLOR_SYNCED.add(teamName)) {
             run(server, "team modify " + teamName + " color " + st.color.name().toLowerCase());
+            run(server, "team modify " + teamName + " nametagVisibility always");
         }
         return team;
     }
@@ -182,75 +191,23 @@ public class StoneManager {
         server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), cmd);
     }
 
-    // ---- The Master Of stones: name above the head with every letter in a different colour ----
-    private static String tagOf(UUID id) { return "stones_name_" + id; }
-
-    private static String coloredName(String name) {
-        StringBuilder sb = new StringBuilder("{text:\"\",extra:[");
-        for (int i = 0; i < name.length(); i++) {
-            char ch = name.charAt(i);
-            if (i > 0) sb.append(',');
-            sb.append("{text:\"").append(ch == '"' || ch == '\\' ? "\\" : "").append(ch)
-              .append("\",color:\"#").append(String.format("%06X", NAME_COLORS[i % NAME_COLORS.length])).append("\"}");
-        }
-        return sb.append("]}").toString();
-    }
-
-    private static void killName(MinecraftServer server, UUID id) {
-        for (ServerLevel w : server.getAllLevels()) {
-            server.getCommands().performPrefixedCommand(
-                    server.createCommandSourceStack().withSuppressedOutput().withLevel(w),
-                    "kill @e[type=minecraft:text_display,tag=" + tagOf(id) + "]");
-        }
-    }
-
-    private static void masterNames(MinecraftServer server) {
-        Set<UUID> online = new HashSet<>();
-        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            UUID id = p.getUUID();
-            online.add(id);
-            boolean want = activeStone(p) == ModItems.MASTER;
-            boolean on = NAME_ON.contains(id);
-            String name = p.getScoreboardName(), tag = tagOf(id);
-            if (want) {
-                if (!on) {
-                    run(server, "team modify stone_" + ModItems.MASTER.id + " nametagVisibility never"); // hide the plain name
-                    NAME_ON.add(id);
-                }
-                run(server, "execute as " + name + " at @s unless entity @e[type=minecraft:text_display,tag=" + tag
-                        + "] run summon minecraft:text_display ~ ~2.35 ~ {Tags:[\"" + tag + "\"],text:" + coloredName(name)
-                        + ",billboard:\"center\",see_through:1b,background:0,shadow:1b,teleport_duration:2}");
-                run(server, "execute as " + name + " at @s as @e[type=minecraft:text_display,tag=" + tag + "] run tp @s ~ ~2.35 ~");
-            } else if (on) {
-                killName(server, id);
-                NAME_ON.remove(id);
-            }
-        }
-        NAME_ON.removeIf(id -> {
-            if (online.contains(id)) return false;
-            killName(server, id);
-            return true;
-        });
-    }
-
-    /** The stone that decides colour/name/particles: Master first, then the one in hand, then any carried. */
+    /** The stone that decides colour/name/particles: Master first, then the first one in the inventory. */
     static StoneItem activeStone(Player p) {
-        StoneItem hand = null, first = null;
-        if (p.getMainHandItem().getItem() instanceof StoneItem h1) hand = h1;
-        else if (p.getOffhandItem().getItem() instanceof StoneItem h2) hand = h2;
+        StoneItem first = null;
         Inventory inv = p.getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) {
+        for (int i = INV_FIRST; i < INV_END; i++) {
             if (inv.getItem(i).getItem() instanceof StoneItem c) {
                 if (c == ModItems.MASTER) return c;
                 if (first == null) first = c;
             }
         }
-        return hand != null ? hand : first;
+        return first;
     }
 
+    /** True only if the stone sits in the main inventory (not in a hand or the hotbar). */
     public static boolean carries(Player p, StoneItem target) {
         Inventory inv = p.getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) {
+        for (int i = INV_FIRST; i < INV_END; i++) {
             if (inv.getItem(i).getItem() == target) return true;
         }
         return false;
