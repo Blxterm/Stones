@@ -16,7 +16,7 @@ public class StoneItem extends Item {
 
     public StoneItem(Item.Properties props, String id, String displayName, Holder<MobEffect> effect,
                      int amplifier, ChatFormatting color, int rgb) {
-        super(props);
+        super(props.fireResistant());
         this.id = id;
         this.displayName = displayName;
         this.effect = effect;

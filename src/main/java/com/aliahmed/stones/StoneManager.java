@@ -8,13 +8,15 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.ServerScoreboard;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Team;
+import net.minecraft.world.level.entity.EntityTypeTest;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 public class StoneManager {
@@ -32,50 +34,83 @@ public class StoneManager {
                 if (st.getItem() instanceof StoneItem s) held.add(s);
             }
 
-            // infinite effects: added while held, removed when lost
+            Map<net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect>, Integer> desired = new HashMap<>();
             for (StoneItem s : ModItems.ALL) {
-                MobEffectInstance cur = p.getEffect(s.effect);
-                if (held.contains(s)) {
-                    if (cur == null || !cur.isInfiniteDuration() || cur.getAmplifier() < s.amplifier) {
-                        p.addEffect(new MobEffectInstance(s.effect, MobEffectInstance.INFINITE_DURATION, s.amplifier, true, false, true));
+                if (!held.contains(s)) continue;
+                desired.merge(s.effect, s.amplifier, Math::max);
+                if (s == ModItems.PURPLE || s == ModItems.MASTER) {
+                    desired.merge(net.minecraft.world.effect.MobEffects.REGENERATION, 0, Math::max);
+                    desired.merge(net.minecraft.world.effect.MobEffects.STRENGTH, 2, Math::max);
+                }
+                if (s == ModItems.MASTER) {
+                    for (StoneItem other : ModItems.ALL) {
+                        if (other != ModItems.MASTER) desired.merge(other.effect, other.amplifier, Math::max);
                     }
-                } else if (cur != null && cur.isInfiniteDuration() && cur.isAmbient() && cur.getAmplifier() == s.amplifier) {
-                    p.removeEffect(s.effect);
                 }
             }
 
-            StoneItem first = null;
-            for (StoneItem s : ModItems.ALL) {
-                if (held.contains(s)) { first = s; break; }
+            for (Map.Entry<net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect>, Integer> e : desired.entrySet()) {
+                give(p, e.getKey(), e.getValue());
+            }
+            Set<net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect>> managed = new HashSet<>();
+            for (StoneItem s : ModItems.ALL) managed.add(s.effect);
+            managed.add(net.minecraft.world.effect.MobEffects.REGENERATION);
+            managed.add(net.minecraft.world.effect.MobEffects.STRENGTH);
+            for (net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect : managed) {
+                if (!desired.containsKey(effect)) removeAnyOurInfinite(p, effect);
             }
 
+            StoneItem active = activeStone(p);
             Team curTeam = p.getTeam();
-            if (first != null) {
-                String teamName = "stone_" + first.id;
+            if (active != null) {
+                String teamName = "stone_" + active.id;
                 PlayerTeam team = sb.getPlayerTeam(teamName);
                 if (team == null) {
                     team = sb.addPlayerTeam(teamName);
                     server.getCommands().performPrefixedCommand(
                             server.createCommandSourceStack().withSuppressedOutput(),
-                            "team modify " + teamName + " color " + first.color.name().toLowerCase());
+                            "team modify " + teamName + " color " + active.color.name().toLowerCase());
                 }
                 if (curTeam != team) sb.addPlayerToTeam(p.getScoreboardName(), team);
+                p.setGlowingTag(true); // vanilla outline is visible through blocks and uses the team colour
 
                 if (p.level() instanceof ServerLevel w) {
-                    w.sendParticles(ParticleTypes.HAPPY_VILLAGER, p.getX(), p.getY() + 1.0, p.getZ(), 8, 0.45, 0.8, 0.45, 0.0);
-                    w.sendParticles(RED_MARKER, p.getX(), p.getY() + p.getBbHeight() + 0.7, p.getZ(), 3, 0.05, 0.1, 0.05, 0.0);
+                    w.sendParticles(active.dust(1.25f), p.getX(), p.getY() + 1.0, p.getZ(), 8, 0.35, 0.7, 0.35, 0.01);
+                    w.sendParticles(ParticleTypes.END_ROD, p.getX(), p.getY() + 1.0, p.getZ(), 2, 0.2, 0.45, 0.2, 0.01);
+                    w.sendParticles(RED_MARKER, p.getX(), p.getY() + p.getBbHeight() + 0.7, p.getZ(), 2, 0.05, 0.1, 0.05, 0.0);
                 }
-            } else if (curTeam instanceof PlayerTeam t && t.getName().startsWith("stone_")) {
-                sb.removePlayerFromTeam(p.getScoreboardName(), t);
+            } else {
+                p.setGlowingTag(false);
+                if (curTeam instanceof PlayerTeam t && t.getName().startsWith("stone_")) {
+                    sb.removePlayerFromTeam(p.getScoreboardName(), t);
+                }
             }
         }
 
-        // dropped stones on the ground emit particles in their colour
         for (ServerLevel w : server.getAllLevels()) {
             for (ItemEntity item : w.getEntities(EntityTypeTest.forClass(ItemEntity.class), e -> e.getItem().getItem() instanceof StoneItem && e.onGround())) {
                 StoneItem s = (StoneItem) item.getItem().getItem();
-                w.sendParticles(s.dust(1.4f), item.getX(), item.getY() + 0.4, item.getZ(), 6, 0.25, 0.3, 0.25, 0.0);
+                w.sendParticles(s.dust(1.6f), item.getX(), item.getY() + 0.4, item.getZ(), 10, 0.3, 0.35, 0.3, 0.01);
+                w.sendParticles(ParticleTypes.END_ROD, item.getX(), item.getY() + 0.45, item.getZ(), 2, 0.12, 0.2, 0.12, 0.01);
             }
         }
+    }
+
+    private static StoneItem activeStone(ServerPlayer p) {
+        if (p.getMainHandItem().getItem() instanceof StoneItem s) return s;
+        if (p.getOffhandItem().getItem() instanceof StoneItem s) return s;
+        return null;
+    }
+
+    private static void give(ServerPlayer p, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect, int amp) {
+        MobEffectInstance cur = p.getEffect(effect);
+        if (cur == null || !cur.isInfiniteDuration() || cur.getAmplifier() < amp) {
+            p.addEffect(new MobEffectInstance(effect, MobEffectInstance.INFINITE_DURATION, amp, true, false, true));
+        }
+    }
+
+    private static void removeAnyOurInfinite(ServerPlayer p, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect) {
+        MobEffectInstance cur = p.getEffect(effect);
+        if (cur != null && cur.isInfiniteDuration() && cur.isAmbient()) p.removeEffect(effect);
     }
 }

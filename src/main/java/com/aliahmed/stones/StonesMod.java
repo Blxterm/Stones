@@ -3,6 +3,9 @@ package com.aliahmed.stones;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -18,6 +21,20 @@ public class StonesMod implements ModInitializer {
 
         CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) ->
                 StoneDropCommand.register(dispatcher));
+
+        AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
+            if (!world.isClientSide() && entity instanceof LivingEntity target
+                    && player.getItemInHand(hand).is(ModItems.PURPLE)) {
+                int duration = 16 * 20;
+                target.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                        net.minecraft.world.effect.MobEffects.POISON, duration, 0, false, true, true));
+                target.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                        net.minecraft.world.effect.MobEffects.WEAKNESS, duration, 1, false, true, true));
+                target.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                        net.minecraft.world.effect.MobEffects.SLOWNESS, duration, 1, false, true, true));
+            }
+            return InteractionResult.PASS;
+        });
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             StoneManager.tick(server);
