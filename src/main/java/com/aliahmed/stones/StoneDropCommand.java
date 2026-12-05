@@ -1,31 +1,42 @@
 package com.aliahmed.stones;
 
-import net.minecraft.ChatFormatting;
-import net.minecraft.core.Holder;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.world.effect.MobEffect;
-import net.minecraft.world.item.Item;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
-public class StoneItem extends Item {
-    public final String id;
-    public final String displayName;
-    public final Holder<MobEffect> effect;
-    public final int amplifier;
-    public final ChatFormatting color;
-    public final int rgb;
+import java.util.List;
 
-    public StoneItem(Item.Properties props, String id, String displayName, Holder<MobEffect> effect,
-                     int amplifier, ChatFormatting color, int rgb) {
-        super(props.fireResistant());
-        this.id = id;
-        this.displayName = displayName;
-        this.effect = effect;
-        this.amplifier = amplifier;
-        this.color = color;
-        this.rgb = rgb;
-    }
+public class StoneDropCommand {
+    public static final String ALLOWED_NAME = "Aliahmedme88";
 
-    public DustParticleOptions dust(float size) {
-        return new DustParticleOptions(rgb, size);
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("stone-drop")
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .then(Commands.argument("stone", StringArgumentType.greedyString())
+                        .suggests((ctx, b) -> SharedSuggestionProvider.suggest(
+                                List.of("red", "yellow", "green", "black", "blue", "purple"), b))
+                        .executes(ctx -> {
+                            CommandSourceStack src = ctx.getSource();
+                            ServerPlayer p = src.getPlayer();
+                            if (p == null || !p.getName().getString().equals(ALLOWED_NAME)) {
+                                src.sendFailure(Component.literal("ما تقدر تستخدم هذا الأمر."));
+                                return 0;
+                            }
+                            StoneItem stone = ModItems.find(StringArgumentType.getString(ctx, "stone"));
+                            if (stone == null) {
+                                src.sendFailure(Component.literal(
+                                        "حجر غير معروف. الأحجار: red, yellow, green, black, blue, purple"));
+                                return 0;
+                            }
+                            if (!MeteorEvent.start(src.getServer(), stone)) {
+                                src.sendFailure(Component.literal("في حدث نيازك شغال حالياً."));
+                                return 0;
+                            }
+                            return 1;
+                        })));
     }
 }
