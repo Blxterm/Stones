@@ -4,8 +4,6 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
-import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -22,9 +20,7 @@ public class StonesMod implements ModInitializer {
         ModItems.init();
 
         // all stones (and the Master Of stones) are available in the Creative inventory
-        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(entries -> {
-            for (StoneItem stone : ModItems.ALL) entries.accept(stone);
-        });
+        CreativeTabs.register();
 
         CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) ->
                 StoneDropCommand.register(dispatcher));
