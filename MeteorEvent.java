@@ -22,6 +22,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Random;
 
@@ -41,6 +42,9 @@ public class MeteorEvent {
     private final int stoneWave;
     private final boolean fake;
     private final List<Meteor> meteors = new ArrayList<>();
+    /** Meteors waiting for their moment: every player's meteors fall one after another, 2-4 s apart. */
+    private record Pending(int at, java.util.UUID player, boolean stone) { }
+    private final List<Pending> pending = new ArrayList<>();
     private final int duration;
     private int tick = 0;
     private boolean stoneDone = false;
@@ -58,7 +62,7 @@ public class MeteorEvent {
         this.waves = waves;
         this.stoneWave = stoneWave;
         this.fake = fake;
-        this.duration = COUNTDOWN + (waves - 1) * WAVE_GAP + TRAVEL + 40;
+        this.duration = COUNTDOWN + (waves - 1) * WAVE_GAP + meteorsPerPlayer * 80 + 80 + TRAVEL + 40;
     }
 
     public static boolean start(MinecraftServer server, StoneItem stone, int meteorsPerPlayer,
@@ -132,6 +136,7 @@ public class MeteorEvent {
             }
             if (tick == spawnTick) spawnWave(k + 1);
         }
+        launchDue();
         meteors.removeIf(Meteor::tick);
 
         if (announceLeft > 0 && tick >= nextAnnounce) {
@@ -148,7 +153,9 @@ public class MeteorEvent {
     }
 
     private void finish() {
+        for (Meteor mt : meteors) mt.release();
         meteors.clear();
+        pending.clear();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) sendSky(p, false);
         server.getPlayerList().broadcastSystemMessage(
                 Component.literal("☄ انتهت زخة النيازك."), false);
@@ -159,27 +166,75 @@ public class MeteorEvent {
         if (players.isEmpty()) return;
 
         boolean stoneNow = !fake && !stoneDone && waveNumber == stoneWave;
-        boolean stoneAssigned = false;
+        int stonePlayer = stoneNow ? rnd.nextInt(players.size()) : -1;
+        int stoneSlot = stoneNow ? rnd.nextInt(meteorsPerPlayer) : -1;
+        if (stoneNow) stoneDone = true;
 
-        // The requested count is per player, not a shared total.
-        for (ServerPlayer p : players) {
+        // The requested count is per player. A player's meteors fall one after another, 2-4 seconds apart,
+        // and the players start at slightly different moments, so nothing lands all at once.
+        for (int pi = 0; pi < players.size(); pi++) {
+            int at = tick + rnd.nextInt(81);
             for (int i = 0; i < meteorsPerPlayer; i++) {
-                BlockPos target = pickTarget(p);
-                if (target == null && stoneNow && !stoneAssigned) target = pickNear(p);
-                if (target == null) continue;
-                boolean hasStone = stoneNow && !stoneAssigned;
-                meteors.add(new Meteor(target, hasStone));
-                if (hasStone) {
-                    stoneAssigned = true;
-                    stoneDone = true;
-                    announceText = Component.literal("☄ نيزك فيه " + stone.displayName + "!").withStyle(stone.color);
-                    announceSub = Component.literal("X: " + target.getX() + "   Y: " + target.getY()
-                            + "   Z: " + target.getZ()).withStyle(ChatFormatting.YELLOW);
-                    announceLeft = 3;
-                    nextAnnounce = tick;
-                }
+                pending.add(new Pending(at, players.get(pi).getUUID(), pi == stonePlayer && i == stoneSlot));
+                at += 40 + rnd.nextInt(41);
             }
         }
+    }
+
+    private void launchDue() {
+        for (Iterator<Pending> it = pending.iterator(); it.hasNext(); ) {
+            Pending pd = it.next();
+            if (pd.at() > tick) continue;
+            it.remove();
+
+            ServerPlayer p = server.getPlayerList().getPlayer(pd.player());
+            if (p == null && pd.stone() && !level.players().isEmpty()) p = level.players().get(0);
+            if (p == null) continue;
+
+            BlockPos target = pd.stone() ? pickFar() : pickTarget(p);
+            if (target == null && pd.stone()) target = pickNear(p);
+            if (target == null) continue;
+
+            meteors.add(new Meteor(target, pd.stone()));
+            if (pd.stone()) {
+                announceText = Component.literal("☄ نيزك فيه " + stone.displayName + "!").withStyle(stone.color);
+                announceSub = Component.literal("X: " + target.getX() + "   Y: " + target.getY()
+                        + "   Z: " + target.getZ()).withStyle(ChatFormatting.YELLOW);
+                announceLeft = 3;
+                nextAnnounce = tick;
+            }
+        }
+    }
+
+    /**
+     * Random spot whose nearest player is 800-1300 blocks away (relaxed to "at least 800" if the players are
+     * spread out so much that no such spot exists). Prefers dry land.
+     */
+    private BlockPos pickFar() {
+        List<ServerPlayer> all = server.getPlayerList().getPlayers();
+        if (all.isEmpty()) return null;
+        BlockPos fallback = null;
+        for (double maxNearest : new double[]{1300, 3000}) {
+            int loads = 0;
+            for (int attempt = 0; attempt < 400 && loads < 10; attempt++) {
+                ServerPlayer base = all.get(rnd.nextInt(all.size()));
+                double a = rnd.nextDouble() * Math.PI * 2;
+                double d = 800 + rnd.nextDouble() * (maxNearest - 800);
+                int x = (int) (base.getX() + Math.cos(a) * d);
+                int z = (int) (base.getZ() + Math.sin(a) * d);
+                double nearest = Double.MAX_VALUE;
+                for (ServerPlayer o : all) nearest = Math.min(nearest, Math.hypot(o.getX() - x, o.getZ() - z));
+                if (nearest < 800 || nearest > maxNearest) continue;
+                if (!level.getWorldBorder().isWithinBounds(new BlockPos(x, 64, z))) continue;
+                loads++;
+                int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z); // loads that chunk
+                BlockPos pos = new BlockPos(x, y, z);
+                if (level.getBlockState(pos.below()).getFluidState().isEmpty()) return pos;   // not water/lava
+                if (fallback == null) fallback = pos;
+            }
+            if (fallback != null) return fallback;
+        }
+        return null;
     }
 
     private BlockPos pickNear(ServerPlayer p) {
@@ -233,7 +288,23 @@ public class MeteorEvent {
             body.add(Blocks.CRYING_OBSIDIAN.defaultBlockState());
             body.add(Blocks.COAL_BLOCK.defaultBlockState());
             if (hasStone) body.add(Blocks.DIAMOND_BLOCK.defaultBlockState());
+            if (hasStone) setForced(true);
         }
+
+        private boolean forced = false;
+
+        /** The stone lands far from every player, so its chunks must be kept loaded until it hits. */
+        private void setForced(boolean on) {
+            if (forced == on) return;
+            forced = on;
+            int x0 = (target.getX() - 7) >> 4, x1 = (target.getX() + 7) >> 4;
+            int z0 = (target.getZ() - 7) >> 4, z1 = (target.getZ() + 7) >> 4;
+            for (int cx = x0; cx <= x1; cx++) {
+                for (int cz = z0; cz <= z1; cz++) level.setChunkForced(cx, cz, on);
+            }
+        }
+
+        void release() { setForced(false); }
 
         boolean tick() {
             pos = pos.add(step);
@@ -280,8 +351,17 @@ public class MeteorEvent {
                     : r < 90 ? Blocks.COAL_BLOCK.defaultBlockState() : Blocks.MAGMA_BLOCK.defaultBlockState();
         }
 
+        /** Sets a block and writes old/new state to the meteor log so /reoipce can undo it. */
+        private void put(StringBuilder log, BlockPos pos, BlockState now) {
+            BlockState old = level.getBlockState(pos);
+            if (old == now) return;
+            MeteorCleanup.log(log, level, pos, old, now, hasStone);
+            level.setBlockAndUpdate(pos, now);
+        }
+
         private void land() {
             final int R = 5;
+            StringBuilder log = new StringBuilder();
             int gx = target.getX(), gz = target.getZ();
             int gy = surfaceY(gx, gz);
             BlockPos c = new BlockPos(gx, gy, gz);
@@ -297,24 +377,25 @@ public class MeteorEvent {
                     int y = surfaceY(x, z);
                     BlockPos top = new BlockPos(x, y - 1, z);
                     BlockState cur = level.getBlockState(top);
-                    // the impact melts whatever is on top (ground or a roof) into meteor rock
-                    if (!cur.isAir() && cur.getFluidState().isEmpty() && cur.getDestroySpeed(level, top) >= 0) {
-                        level.setBlockAndUpdate(top, melt(dist));
+                    // the impact melts whatever is on top (ground or a roof) into meteor rock; chests etc. are spared
+                    if (!cur.isAir() && cur.getFluidState().isEmpty() && cur.getDestroySpeed(level, top) >= 0
+                            && level.getBlockEntity(top) == null) {
+                        put(log, top, melt(dist));
                     }
                     // rubble piled around the crater
                     if (dist > 1.5 && rnd.nextInt(100) < 70) {
                         int h = 1 + (dist < 3.5 ? rnd.nextInt(3) : rnd.nextInt(2));
-                        for (int i = 0; i < h; i++) level.setBlockAndUpdate(new BlockPos(x, y + i, z), pile());
-                        if (rnd.nextInt(100) < 45) level.setBlockAndUpdate(new BlockPos(x, y + h, z), Blocks.FIRE.defaultBlockState());
+                        for (int i = 0; i < h; i++) put(log, new BlockPos(x, y + i, z), pile());
+                        if (rnd.nextInt(100) < 45) put(log, new BlockPos(x, y + h, z), Blocks.FIRE.defaultBlockState());
                     }
                 }
             }
 
-            level.setBlockAndUpdate(c, Blocks.MAGMA_BLOCK.defaultBlockState());
+            put(log, c, Blocks.MAGMA_BLOCK.defaultBlockState());
             level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, gx + 0.5, gy + 1.0, gz + 0.5, 3, 2.0, 0.5, 2.0, 0);
 
             if (hasStone) {
-                level.setBlockAndUpdate(c.above(), Blocks.DIAMOND_BLOCK.defaultBlockState());
+                put(log, c.above(), Blocks.DIAMOND_BLOCK.defaultBlockState());
                 level.sendParticles(stone.dust(2.6f), gx + 0.5, gy + 1.3, gz + 0.5,
                         100, 2.3, 0.8, 2.3, 0.08);
                 ItemEntity item = new ItemEntity(level, gx + 0.5, gy + 2.6, gz + 0.5, new ItemStack(stone));
@@ -323,8 +404,10 @@ public class MeteorEvent {
                 item.setUnlimitedLifetime();
                 level.addFreshEntity(item);
             } else {
-                level.setBlockAndUpdate(c.above(), Blocks.FIRE.defaultBlockState());
+                put(log, c.above(), Blocks.FIRE.defaultBlockState());
             }
+            MeteorCleanup.save(server, log);
+            release();
         }
     }
 }

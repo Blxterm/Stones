@@ -15,3 +15,11 @@ All stones are in the Creative inventory (Tools & Utilities tab).
 On the ground every stone shows rising square dots, a coloured box around its hitbox and a coloured outline.
 
 Command: `/stone-drop <stone> <meteors> <waves 1-15> <stoneWave>` where stoneWave is 1-15 (exact wave) or random1-3 / random3-6. `/fake-drop <waves> <meteors>` runs the same show with no stone. Needs op (permission level 2) only.
+
+The meteor that carries the stone lands at a random spot 800-1300 blocks away from every online player (its coordinates are shown on screen); the other meteors still fall near the players.
+
+`/reoipce` (op) removes the meteors that fell: it puts every block they changed back as it was, except the crater of the meteor that carries the stone. `/reoipce all` removes that one too. (Log: stones_meteor_log.txt in the world folder. Blocks someone has rebuilt since are left alone.)
+
+`/nightvision` (everyone) gives the sender Night Vision that never runs out.
+
+Each player's meteors fall one after another, 2-4 seconds apart (never all at the same instant).

@@ -18,4 +18,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: stones-jar
-          path: build/libs/stones-*+mc26.3.jar
+          path: build/libs/stones-1.0.0.jar

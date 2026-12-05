@@ -22,8 +22,10 @@ public class StonesMod implements ModInitializer {
         // all stones (and the Master Of stones) are available in the Creative inventory
         CreativeTabs.register();
 
-        CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) ->
-                StoneDropCommand.register(dispatcher));
+        CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> {
+            StoneDropCommand.register(dispatcher);
+            NightVisionCommand.register(dispatcher);
+        });
 
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
             if (!world.isClientSide() && entity instanceof LivingEntity target
@@ -42,6 +44,7 @@ public class StonesMod implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             StoneManager.tick(server);
             MeteorEvent.tickCurrent();
+            MeteorCleanup.tick(server);
         });
 
         // Mod is mandatory: a client without it cannot receive our channel -> refused

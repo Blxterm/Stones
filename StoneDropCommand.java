@@ -48,6 +48,12 @@ public class StoneDropCommand {
                                                     return 1;
                                                 }))))));
 
+        // removes the meteors that fell (all craters except the one carrying the stone); "all" removes that one too
+        dispatcher.register(Commands.literal("reoipce")
+                .requires(Compat.gamemaster())
+                .executes(ctx -> cleanup(ctx.getSource(), false))
+                .then(Commands.literal("all").executes(ctx -> cleanup(ctx.getSource(), true))));
+
         dispatcher.register(Commands.literal("fake-drop")
                 .requires(Compat.gamemaster())
                 .then(Commands.argument("waves", IntegerArgumentType.integer(1, 15))
@@ -65,4 +71,18 @@ public class StoneDropCommand {
                                 }))));
     }
 
+
+    private static int cleanup(CommandSourceStack src, boolean includeStone) {
+        int queued = MeteorCleanup.start(src.getServer(), src, includeStone);
+        if (queued < 0) {
+            src.sendFailure(Component.literal("جاري إزالة النيازك حالياً."));
+            return 0;
+        }
+        if (queued == 0) {
+            src.sendFailure(Component.literal("ما في نيازك لإزالتها."));
+            return 0;
+        }
+        src.sendSuccess(() -> Component.literal("جاري إزالة النيازك..."), false);
+        return 1;
+    }
 }
