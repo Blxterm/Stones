@@ -1,9 +1,6 @@
-# Stones (Fabric, Minecraft 1.21.3 -> 26.3)
+# Stones (Fabric, Minecraft 26.3, Java 25)
 
-Every push builds one jar per Minecraft version in GitHub Actions (build.yml). The jars are in the run's **stones-all-versions** artifact, named like `stones-1.0.0+mc1.21.5.jar`.
-Put the jar that matches your Minecraft version in `mods/` on the server and every client, with Fabric Loader 0.20.1+ and Fabric API.
-
-Local build for one version: `gradle build --no-daemon -Pmc=1.21.5 -Pfapi=<fabric api version>` (JDK 25). Without `-P` it builds 26.3.
+Build: `gradle build --no-daemon` (needs JDK 25). One jar: `build/libs/stones-1.0.0+mc26.3.jar` -> `mods/` on the server and every client, with Fabric Loader 0.20.1+ and Fabric API for Minecraft 26.3.
 
 Items: Red Stone, Yellow Stone, Green Stone, Black Stone, Blue Stone, Purple Stone, and The Master Of stones.
 
