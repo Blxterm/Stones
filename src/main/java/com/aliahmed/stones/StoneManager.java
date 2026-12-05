@@ -12,6 +12,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Team;
@@ -30,7 +31,8 @@ public class StoneManager {
     private static final DustParticleOptions RED_MARKER = new DustParticleOptions(0xFF0000, 1.6f);
 
     // colours cycled by The Master Of stones (the six stones + master pink)
-    private static final int[] RAINBOW = {0xFF2020, 0xFFD900, 0x20FF40, 0x3380FF, 0x8C1AD9, 0xB020FF, 0xFF36D7};
+    private static final int[] RAINBOW = {0xFF2020, 0xFFD900, 0x20FF40, 0x3380FF, 0x000000, 0xB020FF, 0xFF36D7};
+    private static final int[] NAME_COLORS = {0xFF2020, 0xFFD900, 0x20FF40, 0x3380FF, 0x777777, 0xB020FF, 0xFF36D7};
     private static final Set<UUID> NAME_ON = new HashSet<>();
 
     public static void tick(MinecraftServer server) {
@@ -79,7 +81,7 @@ public class StoneManager {
             StoneItem active = activeStone(p);
             AttributeInstance reach = p.getAttribute(Attributes.ENTITY_INTERACTION_RANGE);
             if (reach != null) {
-                if (active == ModItems.BLUE || active == ModItems.MASTER) {
+                if (held.contains(ModItems.BLUE) || held.contains(ModItems.MASTER)) {
                     reach.addOrUpdateTransientModifier(BLUE_REACH);
                 } else {
                     reach.removeModifier(BLUE_REACH_ID);
@@ -93,7 +95,7 @@ public class StoneManager {
                 p.setGlowingTag(true); // vanilla outline is visible through blocks and uses the team colour
 
                 if (p.level() instanceof ServerLevel w) {
-                    // held: much fewer particles than on the ground
+                    // carried/held: much fewer particles than on the ground
                     if (active == ModItems.MASTER) {
                         for (int i = 0; i < 3; i++) {
                             int c = RAINBOW[ThreadLocalRandom.current().nextInt(RAINBOW.length)];
@@ -161,10 +163,8 @@ public class StoneManager {
         ServerScoreboard sb = server.getScoreboard();
         String teamName = "stone_" + st.id;
         PlayerTeam team = sb.getPlayerTeam(teamName);
-        if (team == null) {
-            team = sb.addPlayerTeam(teamName);
-            run(server, "team modify " + teamName + " color " + st.color.name().toLowerCase());
-        }
+        if (team == null) team = sb.addPlayerTeam(teamName);
+        if (team.getColor() != st.color) team.setColor(st.color);
         return team;
     }
 
@@ -181,7 +181,7 @@ public class StoneManager {
             char ch = name.charAt(i);
             if (i > 0) sb.append(',');
             sb.append("{text:\"").append(ch == '"' || ch == '\\' ? "\\" : "").append(ch)
-              .append("\",color:\"#").append(String.format("%06X", RAINBOW[i % RAINBOW.length])).append("\"}");
+              .append("\",color:\"#").append(String.format("%06X", NAME_COLORS[i % NAME_COLORS.length])).append("\"}");
         }
         return sb.append("]}").toString();
     }
@@ -223,10 +223,27 @@ public class StoneManager {
         });
     }
 
-    private static StoneItem activeStone(ServerPlayer p) {
-        if (p.getMainHandItem().getItem() instanceof StoneItem s) return s;
-        if (p.getOffhandItem().getItem() instanceof StoneItem s) return s;
-        return null;
+    /** The stone that decides colour/name/particles: Master first, then the one in hand, then any carried. */
+    static StoneItem activeStone(Player p) {
+        StoneItem hand = null, first = null;
+        if (p.getMainHandItem().getItem() instanceof StoneItem h1) hand = h1;
+        else if (p.getOffhandItem().getItem() instanceof StoneItem h2) hand = h2;
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            if (inv.getItem(i).getItem() instanceof StoneItem c) {
+                if (c == ModItems.MASTER) return c;
+                if (first == null) first = c;
+            }
+        }
+        return hand != null ? hand : first;
+    }
+
+    public static boolean carries(Player p, StoneItem target) {
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            if (inv.getItem(i).getItem() == target) return true;
+        }
+        return false;
     }
 
     private static void give(ServerPlayer p, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect, int amp) {

@@ -21,10 +21,10 @@ public class StoneDropCommand {
                         .suggests((ctx, b) -> SharedSuggestionProvider.suggest(
                                 List.of("red", "yellow", "green", "black", "blue", "purple"), b))
                         .then(Commands.argument("meteors", IntegerArgumentType.integer(1, 64))
-                                .then(Commands.argument("waves", IntegerArgumentType.integer(1, 6))
+                                .then(Commands.argument("waves", IntegerArgumentType.integer(1, 15))
                                         .then(Commands.argument("stoneWave", StringArgumentType.word())
                                                 .suggests((ctx, b) -> SharedSuggestionProvider.suggest(
-                                                        List.of("1", "2", "3", "4", "5", "6",
+                                                        List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15",
                                                                 "random1-3", "random3-6"), b))
                                                 .executes(ctx -> {
                                                     CommandSourceStack src = ctx.getSource();
@@ -52,15 +52,13 @@ public class StoneDropCommand {
                                                         src.sendFailure(Component.literal("في حدث نيازك شغال حالياً."));
                                                         return 0;
                                                     }
-                                                    src.sendSuccess(() -> Component.literal(
-                                                            "بدأت " + waves + " موجات، " + meteors
-                                                                    + " نيزك لكل لاعب."), false);
+                                                    src.sendSuccess(() -> Component.literal("بدأت زخة النيازك."), false);
                                                     return 1;
                                                 }))))));
 
         dispatcher.register(Commands.literal("fake-drop")
                 .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-                .then(Commands.argument("waves", IntegerArgumentType.integer(1, 6))
+                .then(Commands.argument("waves", IntegerArgumentType.integer(1, 15))
                         .then(Commands.argument("meteors", IntegerArgumentType.integer(1, 64))
                                 .executes(ctx -> {
                                     CommandSourceStack src = ctx.getSource();
@@ -75,8 +73,7 @@ public class StoneDropCommand {
                                         src.sendFailure(Component.literal("في حدث نيازك شغال حالياً."));
                                         return 0;
                                     }
-                                    src.sendSuccess(() -> Component.literal(
-                                            "بدأت " + waves + " موجات، " + meteors + " نيزك لكل لاعب."), false);
+                                    src.sendSuccess(() -> Component.literal("بدأت زخة النيازك."), false);
                                     return 1;
                                 }))));
     }

@@ -23,7 +23,7 @@ public class ModItems {
     public static final StoneItem RED = make("red_stone", "Red Stone", MobEffects.REGENERATION, 0, ChatFormatting.RED, 0xFF2020);
     public static final StoneItem YELLOW = make("yellow_stone", "Yellow Stone", MobEffects.STRENGTH, 2, ChatFormatting.YELLOW, 0xFFD900);
     public static final StoneItem GREEN = make("green_stone", "Green Stone", MobEffects.SATURATION, 0, ChatFormatting.GREEN, 0x20FF40);
-    public static final StoneItem BLACK = make("black_stone", "Black Stone", MobEffects.RESISTANCE, 0, ChatFormatting.DARK_PURPLE, 0x8C1AD9);
+    public static final StoneItem BLACK = make("black_stone", "Black Stone", MobEffects.RESISTANCE, 0, ChatFormatting.BLACK, 0x000000);
     public static final StoneItem BLUE = make("blue_stone", "Blue Stone", MobEffects.SPEED, 1, ChatFormatting.BLUE, 0x3380FF);
     public static final StoneItem PURPLE = make("purple_stone", "Purple Stone", MobEffects.RESISTANCE, 0, ChatFormatting.LIGHT_PURPLE, 0xB020FF);
     public static final StoneItem MASTER = make("master_stone", "The Master Of stones", MobEffects.REGENERATION, 0, ChatFormatting.LIGHT_PURPLE, 0xFF36D7);

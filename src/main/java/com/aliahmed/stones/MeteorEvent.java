@@ -6,6 +6,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -43,6 +47,7 @@ public class MeteorEvent {
     private int announceLeft = 0;
     private int nextAnnounce = 0;
     private Component announceText;
+    private Component announceSub;
 
     private MeteorEvent(MinecraftServer server, StoneItem stone, int meteorsPerPlayer,
                         int waves, int stoneWave, boolean fake) {
@@ -112,7 +117,7 @@ public class MeteorEvent {
 
     private void begin() {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) sendSky(p, true);
-        String message = "☄ بدأت زخة النيازك: " + waves + " موجات، " + meteorsPerPlayer + " نيزك لكل لاعب.";
+        String message = "☄ بدأت زخة النيازك";
         server.getPlayerList().broadcastSystemMessage(Component.literal(message), false);
     }
 
@@ -130,7 +135,11 @@ public class MeteorEvent {
         meteors.removeIf(Meteor::tick);
 
         if (announceLeft > 0 && tick >= nextAnnounce) {
-            server.getPlayerList().broadcastSystemMessage(announceText, true);
+            for (ServerPlayer pl : server.getPlayerList().getPlayers()) {
+                pl.connection.send(new ClientboundSetTitlesAnimationPacket(0, 30, 10));
+                pl.connection.send(new ClientboundSetSubtitleTextPacket(announceSub));
+                pl.connection.send(new ClientboundSetTitleTextPacket(announceText));
+            }
             announceLeft--;
             nextAnnounce = tick + 20;
         }
@@ -163,8 +172,9 @@ public class MeteorEvent {
                 if (hasStone) {
                     stoneAssigned = true;
                     stoneDone = true;
-                    announceText = Component.literal("☄ نيزك فيه " + stone.displayName + "!  X: " + target.getX()
-                            + "  Y: " + target.getY() + "  Z: " + target.getZ()).withStyle(stone.color);
+                    announceText = Component.literal("☄ نيزك فيه " + stone.displayName + "!").withStyle(stone.color);
+                    announceSub = Component.literal("X: " + target.getX() + "   Y: " + target.getY()
+                            + "   Z: " + target.getZ()).withStyle(ChatFormatting.YELLOW);
                     announceLeft = 3;
                     nextAnnounce = tick;
                 }
@@ -178,18 +188,28 @@ public class MeteorEvent {
         return new BlockPos(x, y, z);
     }
 
+    private static boolean isBuilt(BlockState st) {
+        return st.is(BlockTags.PLANKS) || st.is(BlockTags.STAIRS) || st.is(BlockTags.SLABS)
+                || st.is(BlockTags.WOOL) || st.is(Blocks.GLASS) || st.is(Blocks.BRICKS) || st.is(Blocks.STONE_BRICKS);
+    }
+
+    /** About half the meteors look for a roof/building near the player, the rest hit random ground. */
     private BlockPos pickTarget(ServerPlayer p) {
-        for (int attempt = 0; attempt < 8; attempt++) {
+        boolean wantHouse = rnd.nextInt(100) < 55;
+        BlockPos fallback = null;
+        for (int attempt = 0; attempt < (wantHouse ? 40 : 8); attempt++) {
             double a = rnd.nextDouble() * Math.PI * 2;
-            double d = 18 + rnd.nextDouble() * 32;
+            double d = wantHouse ? 10 + rnd.nextDouble() * 50 : 18 + rnd.nextDouble() * 32;
             int x = (int) (p.getX() + Math.cos(a) * d);
             int z = (int) (p.getZ() + Math.sin(a) * d);
-            BlockPos probe = new BlockPos(x, 64, z);
-            if (!level.hasChunkAt(probe)) continue;
+            if (!level.hasChunkAt(new BlockPos(x, 64, z))) continue;
             int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-            return new BlockPos(x, y, z);
+            BlockPos pos = new BlockPos(x, y, z);
+            if (!wantHouse) return pos;
+            if (isBuilt(level.getBlockState(pos.below()))) return pos;
+            if (fallback == null) fallback = pos;
         }
-        return null;
+        return fallback;
     }
 
     private class Meteor {
@@ -220,17 +240,17 @@ public class MeteorEvent {
             age++;
 
             // Layered fire, smoke, lava and block debris make a rounded meteor with a long trail.
-            level.sendParticles(ParticleTypes.FLAME, pos.x, pos.y, pos.z, 24, 1.0, 1.0, 1.0, 0.04);
-            level.sendParticles(ParticleTypes.LAVA, pos.x, pos.y, pos.z, 8, 0.85, 0.85, 0.85, 0.0);
+            level.sendParticles(ParticleTypes.FLAME, pos.x, pos.y, pos.z, 60, 2.0, 2.0, 2.0, 0.05);
+            level.sendParticles(ParticleTypes.LAVA, pos.x, pos.y, pos.z, 16, 1.7, 1.7, 1.7, 0.0);
             level.sendParticles(ParticleTypes.LARGE_SMOKE, pos.x - step.x * 3, pos.y - step.y * 3,
-                    pos.z - step.z * 3, 12, 0.75, 0.75, 0.75, 0.025);
+                    pos.z - step.z * 3, 30, 1.5, 1.5, 1.5, 0.03);
             for (BlockState st : body) {
                 level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, st), pos.x, pos.y, pos.z,
-                        14, 0.75, 0.75, 0.75, 0.05);
+                        16, 1.5, 1.5, 1.5, 0.06);
             }
             if (hasStone) {
-                level.sendParticles(stone.dust(2.0f), pos.x, pos.y, pos.z, 30, 1.15, 1.15, 1.15, 0.025);
-                level.sendParticles(ParticleTypes.END_ROD, pos.x, pos.y, pos.z, 6, 0.5, 0.5, 0.5, 0.01);
+                level.sendParticles(stone.dust(3.0f), pos.x, pos.y, pos.z, 50, 2.2, 2.2, 2.2, 0.03);
+                level.sendParticles(ParticleTypes.END_ROD, pos.x, pos.y, pos.z, 10, 1.0, 1.0, 1.0, 0.01);
             }
 
             if (age >= TRAVEL) {
@@ -240,23 +260,58 @@ public class MeteorEvent {
             return false;
         }
 
+        private int surfaceY(int x, int z) {
+            return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        }
+
+        private BlockState melt(double dist) {
+            int r = rnd.nextInt(100);
+            if (dist < 2.2) return r < 40 ? Blocks.MAGMA_BLOCK.defaultBlockState()
+                    : r < 85 ? Blocks.OBSIDIAN.defaultBlockState() : Blocks.CRYING_OBSIDIAN.defaultBlockState();
+            return r < 55 ? Blocks.OBSIDIAN.defaultBlockState()
+                    : r < 75 ? Blocks.CRYING_OBSIDIAN.defaultBlockState()
+                    : r < 90 ? Blocks.COAL_BLOCK.defaultBlockState() : Blocks.MAGMA_BLOCK.defaultBlockState();
+        }
+
+        private BlockState pile() {
+            int r = rnd.nextInt(100);
+            return r < 55 ? Blocks.OBSIDIAN.defaultBlockState()
+                    : r < 75 ? Blocks.CRYING_OBSIDIAN.defaultBlockState()
+                    : r < 90 ? Blocks.COAL_BLOCK.defaultBlockState() : Blocks.MAGMA_BLOCK.defaultBlockState();
+        }
+
         private void land() {
+            final int R = 5;
             int gx = target.getX(), gz = target.getZ();
-            int gy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, gx, gz);
+            int gy = surfaceY(gx, gz);
             BlockPos c = new BlockPos(gx, gy, gz);
 
-            level.explode(null, gx + 0.5, gy + 0.5, gz + 0.5, 4.0f, Level.ExplosionInteraction.NONE);
+            level.explode(null, gx + 0.5, gy + 0.5, gz + 0.5, 6.0f, Level.ExplosionInteraction.NONE);
+
+            for (int dx = -R; dx <= R; dx++) {
+                for (int dz = -R; dz <= R; dz++) {
+                    double dist = Math.sqrt(dx * dx + dz * dz);
+                    if (dist > R + rnd.nextDouble() * 0.8 - 0.4) continue; // ragged edge
+                    int x = gx + dx, z = gz + dz;
+                    if (!level.hasChunkAt(new BlockPos(x, 64, z))) continue;
+                    int y = surfaceY(x, z);
+                    BlockPos top = new BlockPos(x, y - 1, z);
+                    BlockState cur = level.getBlockState(top);
+                    // the impact melts whatever is on top (ground or a roof) into meteor rock
+                    if (!cur.isAir() && cur.getFluidState().isEmpty() && cur.getDestroySpeed(level, top) >= 0) {
+                        level.setBlockAndUpdate(top, melt(dist));
+                    }
+                    // rubble piled around the crater
+                    if (dist > 1.5 && rnd.nextInt(100) < 70) {
+                        int h = 1 + (dist < 3.5 ? rnd.nextInt(3) : rnd.nextInt(2));
+                        for (int i = 0; i < h; i++) level.setBlockAndUpdate(new BlockPos(x, y + i, z), pile());
+                        if (rnd.nextInt(100) < 45) level.setBlockAndUpdate(new BlockPos(x, y + h, z), Blocks.FIRE.defaultBlockState());
+                    }
+                }
+            }
+
             level.setBlockAndUpdate(c, Blocks.MAGMA_BLOCK.defaultBlockState());
-            level.setBlockAndUpdate(c.east(), Blocks.OBSIDIAN.defaultBlockState());
-            level.setBlockAndUpdate(c.west(), Blocks.CRYING_OBSIDIAN.defaultBlockState());
-            level.setBlockAndUpdate(c.north(), Blocks.OBSIDIAN.defaultBlockState());
-            level.setBlockAndUpdate(c.south(), Blocks.CRYING_OBSIDIAN.defaultBlockState());
-            level.setBlockAndUpdate(c.east().north(), Blocks.COAL_BLOCK.defaultBlockState());
-            level.setBlockAndUpdate(c.west().south(), Blocks.COAL_BLOCK.defaultBlockState());
-            level.setBlockAndUpdate(c.east().above(), Blocks.FIRE.defaultBlockState());
-            level.setBlockAndUpdate(c.north().above(), Blocks.FIRE.defaultBlockState());
-            level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, gx + 0.5, gy + 1.0, gz + 0.5,
-                    1, 0, 0, 0, 0);
+            level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, gx + 0.5, gy + 1.0, gz + 0.5, 3, 2.0, 0.5, 2.0, 0);
 
             if (hasStone) {
                 level.setBlockAndUpdate(c.above(), Blocks.DIAMOND_BLOCK.defaultBlockState());
