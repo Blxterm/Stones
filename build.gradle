@@ -2,7 +2,7 @@ plugins {
     id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT'
 }
 def mc = project.property('mc')
-version = "${project.mod_version}+mc${mc}"
+version = project.mod_version
 group = project.maven_group
 base { archivesName = project.archives_base_name }
 
