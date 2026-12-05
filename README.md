@@ -6,7 +6,7 @@ Jar: `build/libs/stones-1.0.0.jar` -> `mods/` on the server and every client, wi
 
 Items: Red Stone, Yellow Stone, Green Stone, Black Stone, Blue Stone, Purple Stone, and The Master Of stones.
 
-Purple Stone gives Resistance I, Regeneration I, and Strength III while carried. Hitting a living entity with it applies Poison, Weakness II, and Slowness II for 16 seconds.
+Purple Stone gives Resistance I, Regeneration I, and Strength III while carried. Hitting a living entity with it applies Poison, Weakness II, and Slowness II for 15 seconds.
 
 Black Stone gives Resistance I, Red Stone gives Regeneration I, and Yellow Stone gives Strength III.
 

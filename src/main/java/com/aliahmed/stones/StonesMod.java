@@ -25,7 +25,7 @@ public class StonesMod implements ModInitializer {
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
             if (!world.isClientSide() && entity instanceof LivingEntity target
                     && player.getItemInHand(hand).is(ModItems.PURPLE)) {
-                int duration = 16 * 20;
+                int duration = 15 * 20;
                 target.addEffect(new net.minecraft.world.effect.MobEffectInstance(
                         net.minecraft.world.effect.MobEffects.POISON, duration, 0, false, true, true));
                 target.addEffect(new net.minecraft.world.effect.MobEffectInstance(

@@ -1,11 +1,16 @@
 package com.aliahmed.stones;
 
+import net.minecraft.core.particles.ColorParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.ServerScoreboard;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
@@ -20,6 +25,8 @@ import java.util.Map;
 import java.util.Set;
 
 public class StoneManager {
+    private static final Identifier BLUE_REACH_ID = Identifier.fromNamespaceAndPath(StonesMod.MOD_ID, "blue_reach");
+    private static final AttributeModifier BLUE_REACH = new AttributeModifier(BLUE_REACH_ID, 3.0, AttributeModifier.Operation.ADD_VALUE);
     private static final DustParticleOptions RED_MARKER = new DustParticleOptions(0xFF0000, 1.6f);
 
     public static void tick(MinecraftServer server) {
@@ -37,14 +44,18 @@ public class StoneManager {
             Map<net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect>, Integer> desired = new HashMap<>();
             for (StoneItem s : ModItems.ALL) {
                 if (!held.contains(s)) continue;
-                desired.merge(s.effect, s.amplifier, Math::max);
-                if (s == ModItems.PURPLE || s == ModItems.MASTER) {
+                if (s != ModItems.PURPLE) {
+                    desired.merge(s.effect, s.amplifier, Math::max);
+                }
+                if (s == ModItems.MASTER) {
                     desired.merge(net.minecraft.world.effect.MobEffects.REGENERATION, 0, Math::max);
                     desired.merge(net.minecraft.world.effect.MobEffects.STRENGTH, 2, Math::max);
                 }
                 if (s == ModItems.MASTER) {
                     for (StoneItem other : ModItems.ALL) {
-                        if (other != ModItems.MASTER) desired.merge(other.effect, other.amplifier, Math::max);
+                        if (other != ModItems.MASTER && other != ModItems.PURPLE) {
+                            desired.merge(other.effect, other.amplifier, Math::max);
+                        }
                     }
                 }
             }
@@ -61,6 +72,15 @@ public class StoneManager {
             }
 
             StoneItem active = activeStone(p);
+            AttributeInstance reach = p.getAttribute(Attributes.ENTITY_INTERACTION_RANGE);
+            if (reach != null) {
+                if (active == ModItems.BLUE || active == ModItems.MASTER) {
+                    reach.addOrUpdateTransientModifier(BLUE_REACH);
+                } else {
+                    reach.removeModifier(BLUE_REACH_ID);
+                }
+            }
+
             Team curTeam = p.getTeam();
             if (active != null) {
                 String teamName = "stone_" + active.id;
@@ -90,8 +110,13 @@ public class StoneManager {
         for (ServerLevel w : server.getAllLevels()) {
             for (ItemEntity item : w.getEntities(EntityTypeTest.forClass(ItemEntity.class), e -> e.getItem().getItem() instanceof StoneItem && e.onGround())) {
                 StoneItem s = (StoneItem) item.getItem().getItem();
-                w.sendParticles(s.dust(1.6f), item.getX(), item.getY() + 0.4, item.getZ(), 10, 0.3, 0.35, 0.3, 0.01);
-                w.sendParticles(ParticleTypes.END_ROD, item.getX(), item.getY() + 0.45, item.getZ(), 2, 0.12, 0.2, 0.12, 0.01);
+                ColorParticleOption glow = ColorParticleOption.create(ParticleTypes.ENTITY_EFFECT, 0xFF000000 | s.rgb);
+                double x = item.getX(), y = item.getY(), z = item.getZ();
+                // rising cloud of pixel particles in the stone's colour (like the totem burst), column from the floor up
+                w.sendParticles(glow, x, y + 0.15, z, 10, 0.30, 0.10, 0.30, 0.0);
+                w.sendParticles(glow, x, y + 0.55, z, 10, 0.25, 0.25, 0.25, 0.0);
+                w.sendParticles(glow, x, y + 1.00, z, 6, 0.18, 0.30, 0.18, 0.0);
+                w.sendParticles(s.dust(1.2f), x, y + 0.60, z, 4, 0.20, 0.40, 0.20, 0.0);
             }
         }
     }
