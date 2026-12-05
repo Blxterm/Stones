@@ -159,12 +159,22 @@ public class StoneManager {
         w.sendParticles(new DustParticleOptions(c, 0.9f), px, py, pz, 1, 0, 0, 0, 0.0);
     }
 
+    // team colours are (re)applied once per server start, so teams saved in old worlds get the new colour too
+    private static final Set<String> COLOR_SYNCED = new HashSet<>();
+    private static MinecraftServer syncedFor;
+
     private static PlayerTeam teamFor(MinecraftServer server, StoneItem st) {
+        if (syncedFor != server) {
+            syncedFor = server;
+            COLOR_SYNCED.clear();
+        }
         ServerScoreboard sb = server.getScoreboard();
         String teamName = "stone_" + st.id;
         PlayerTeam team = sb.getPlayerTeam(teamName);
         if (team == null) team = sb.addPlayerTeam(teamName);
-        if (team.getColor() != st.color) team.setColor(st.color);
+        if (COLOR_SYNCED.add(teamName)) {
+            run(server, "team modify " + teamName + " color " + st.color.name().toLowerCase());
+        }
         return team;
     }
 
