@@ -1,7 +1,0 @@
-{
-  "required": true,
-  "package": "com.aliahmed.stones.mixin",
-  "compatibilityLevel": "JAVA_25",
-  "client": ["ClientLevelMixin"],
-  "injectors": { "defaultRequire": 0 }
-}
