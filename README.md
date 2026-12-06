@@ -23,3 +23,14 @@ The meteor that carries the stone lands at a random spot 800-1300 blocks away fr
 `/nightvision` (everyone) gives the sender Night Vision that never runs out.
 
 Each player's meteors fall one after another, 2-4 seconds apart (never all at the same instant).
+
+## حماية المناطق
+
+الأوامر التالية للمشرفين فقط (صلاحية OP / مستوى 2)، لذلك لا تظهر للاعبين العاديين:
+
+- `/protect x1 y1 z1 x2 y2 z2 اسم_المكان` ينشئ منطقة ثلاثية الأبعاد ويحفظ مالكها في `stones_protections.json` داخل مجلد العالم.
+- `/setrulest اسم_المكان الوظيفة allow|deny` يضبط القاعدة. الوظائف: `break`, `place`, `use`, `interact`, `attack`, `ender_pearl`, `wind_charge`, `projectile`, `drop`, `pickup`, `container`.
+- `/add-trust اسم_المكان اسم_اللاعب` يضيف لاعباً موثوقاً يستطيع البناء والكسر.
+- `/remove-trust اسم_المكان اسم_اللاعب` يحذف اللاعب الموثوق.
+
+داخل المنطقة المحمية يُمنع الكسر والبناء افتراضياً عن غير المالك والموثوقين. قاعدة `deny` تمنع الوظيفة حتى داخل المنطقة، وقاعدة `allow` تسمح بها. بيانات المناطق والمالك والموثوقين والقواعد تبقى بعد إعادة تشغيل السيرفر.
